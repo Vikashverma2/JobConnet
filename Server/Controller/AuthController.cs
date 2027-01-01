@@ -61,10 +61,70 @@ public class AuthController : ControllerBase
 
         return Ok(new
         {
-            id    = user.Id,
-            name  = user.Name,
-            email = user.Email,
-            role  = user.Role
+            id          = user.Id,
+            name        = user.Name,
+            email       = user.Email,
+            role        = user.Role,
+            phone       = user.Phone,
+            location    = user.Location,
+            industry    = user.Industry,
+            website     = user.Website,
+            companySize = user.CompanySize
         });
     }
+
+    // POST api/auth/forgot-password
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email))
+            return BadRequest(new { message = "Email is required." });
+
+        var code = await _userService.RequestPasswordReset(request.Email, request.Role);
+        if (code == null)
+            return NotFound(new { message = "No account found with this email and role." });
+
+        return Ok(new
+        {
+            message = "Verification code generated.",
+            resetCode = code
+        });
+    }
+
+    // POST api/auth/reset-password
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) ||
+            string.IsNullOrWhiteSpace(request.Code) ||
+            string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            return BadRequest(new { message = "Email, verification code, and new password are required." });
+        }
+
+        if (request.NewPassword.Length < 6)
+            return BadRequest(new { message = "Password must be at least 6 characters." });
+
+        var success = await _userService.ResetPassword(
+            request.Email, request.Role, request.Code, request.NewPassword);
+
+        if (!success)
+            return BadRequest(new { message = "Invalid or expired verification code." });
+
+        return Ok(new { message = "Password updated successfully. You can now sign in." });
+    }
+}
+
+public class ForgotPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = "seeker";
+}
+
+public class ResetPasswordRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = "seeker";
+    public string Code { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
 }

@@ -1,0 +1,16 @@
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+
+# .NET build artifacts
+**/bin/
+**/obj/
+
+# Node / Frontend
+node_modules/
+dist/
+
+# Environment
+.env
+.env.local

@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardPostJob from './DashboardPostJob';
+import {
+  apiGetJobsByCompany,
+  apiGetCompanyApplications,
+  apiUpdateApplicationStatus,
+  apiDeleteJob,
+} from '../../api/api';
 import './CompanyDashboard.css';
 
 const CompanyDashboard = () => {
@@ -11,6 +17,7 @@ const CompanyDashboard = () => {
   const [selectedJob, setSelectedJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [statusMessage, setStatusMessage] = useState(null);
 
   const userStr = localStorage.getItem('jc_user');
   const user = userStr ? JSON.parse(userStr) : null;
@@ -19,31 +26,34 @@ const CompanyDashboard = () => {
 
   const [profile, setProfile] = useState({
     companyName: companyName,
-    website: 'https://',
-    industry: 'Technology',
-    description: 'We are a fast growing company.'
+    website: user?.website || 'https://',
+    industry: user?.industry || 'Technology',
+    location: user?.location || '',
+    companySize: user?.companySize || '',
+    description: user?.description || 'We are a fast growing company.'
   });
 
   useEffect(() => {
     fetchDashboardData();
   }, [companyId]);
 
+  const showToast = (text, type = 'success') => {
+    setStatusMessage({ text, type });
+    setTimeout(() => setStatusMessage(null), 3500);
+  };
+
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const jobsRes = await fetch(`http://localhost:5190/api/jobs/company/${companyId}`);
-      if (jobsRes.ok) {
-        const jobsData = await jobsRes.json();
-        setJobs(jobsData);
-      }
-
-      const appsRes = await fetch(`http://localhost:5190/api/applications/company/${companyId}`);
-      if (appsRes.ok) {
-        const appsData = await appsRes.json();
-        setApplications(appsData);
-      }
+      const [jobsData, appsData] = await Promise.all([
+        apiGetJobsByCompany(companyId),
+        apiGetCompanyApplications(companyId),
+      ]);
+      setJobs(jobsData);
+      setApplications(appsData);
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
+      showToast(error.message || 'Failed to load dashboard data.', 'error');
     } finally {
       setLoading(false);
     }
@@ -51,19 +61,50 @@ const CompanyDashboard = () => {
 
   const updateApplicationStatus = async (appId, newStatus) => {
     try {
-      const res = await fetch(`http://localhost:5190/api/applications/${appId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (res.ok) {
-        setApplications(applications.map(app => 
-          app.id === appId ? { ...app, status: newStatus } : app
-        ));
-      }
+      await apiUpdateApplicationStatus(appId, newStatus);
+      setApplications(applications.map(app =>
+        app.id === appId ? { ...app, status: newStatus } : app
+      ));
+      showToast(`Candidate status updated to ${newStatus}.`);
     } catch (error) {
       console.error('Failed to update status:', error);
+      showToast(error.message || 'Failed to update status.', 'error');
     }
+  };
+
+  const handleDeleteJob = async (e, jobId, jobTitle) => {
+    e.stopPropagation();
+    if (!window.confirm(`Delete "${jobTitle}"? This cannot be undone.`)) return;
+
+    try {
+      await apiDeleteJob(jobId, companyId);
+      setJobs(jobs.filter(j => j.id !== jobId));
+      if (selectedJob?.id === jobId) {
+        setSelectedJob(null);
+      }
+      showToast(`Deleted "${jobTitle}".`);
+    } catch (error) {
+      console.error('Failed to delete job:', error);
+      showToast(error.message || 'Failed to delete job.', 'error');
+    }
+  };
+
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    if (user) {
+      const updatedUser = {
+        ...user,
+        name: profile.companyName.trim() || user.name,
+        website: profile.website,
+        industry: profile.industry,
+        location: profile.location,
+        companySize: profile.companySize,
+        description: profile.description,
+      };
+      localStorage.setItem('jc_user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new Event('jc_auth_change'));
+    }
+    showToast('Company profile saved.');
   };
 
   const handleLogout = () => {
@@ -97,8 +138,8 @@ const CompanyDashboard = () => {
             <span className="icon">💼</span> My Jobs
           </button>
           <button 
-            className={`nav-item ${activeTab === 'candidates' || selectedJob ? 'active' : ''}`}
-            onClick={() => setActiveTab('candidates')}
+            className={`nav-item ${activeTab === 'candidates' && !selectedJob ? 'active' : ''}`}
+            onClick={() => { setActiveTab('candidates'); setSelectedJob(null); }}
           >
             <span className="icon">👥</span> Candidates
           </button>
@@ -149,7 +190,21 @@ const CompanyDashboard = () => {
             <h1>Welcome, {companyName}</h1>
             <p>Here is what's happening with your job postings today.</p>
           </div>
+          {activeTab !== 'post-job' && (
+            <button
+              className="btn-post-job-tab"
+              onClick={() => { setActiveTab('post-job'); setSelectedJob(null); }}
+            >
+              + Post New Job
+            </button>
+          )}
         </header>
+
+        {statusMessage && (
+          <div className={`dashboard-toast dashboard-toast-${statusMessage.type}`}>
+            {statusMessage.text}
+          </div>
+        )}
 
         {/* OVERVIEW TAB */}
         {activeTab === 'overview' && (
@@ -213,7 +268,17 @@ const CompanyDashboard = () => {
                         setActiveTab('candidates');
                       }}
                     >
-                      <div className="job-card-title">{job.title}</div>
+                      <div className="job-card-header-row">
+                        <div className="job-card-title">{job.title}</div>
+                        <button
+                          type="button"
+                          className="job-delete-btn"
+                          title="Delete job"
+                          onClick={(e) => handleDeleteJob(e, job.id, job.title)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                       <div className="job-card-meta">
                         <span>📍 {job.location}</span>
                         <span>💼 {job.type}</span>
@@ -330,7 +395,7 @@ const CompanyDashboard = () => {
             <h2>Company Profile Settings</h2>
             <p style={{ color: 'var(--color-text-subtle)', marginBottom: '2rem' }}>Update your company details visible to job seekers.</p>
             
-            <form onSubmit={(e) => { e.preventDefault(); alert('Profile updated successfully!'); }}>
+            <form onSubmit={handleSaveProfile}>
               <div className="profile-group">
                 <label>Company Name</label>
                 <input 
@@ -353,6 +418,24 @@ const CompanyDashboard = () => {
                   type="text" 
                   value={profile.industry} 
                   onChange={(e) => setProfile({...profile, industry: e.target.value})} 
+                />
+              </div>
+              <div className="profile-group">
+                <label>Headquarters / Location</label>
+                <input 
+                  type="text" 
+                  value={profile.location} 
+                  onChange={(e) => setProfile({...profile, location: e.target.value})} 
+                  placeholder="e.g. Mumbai, IN"
+                />
+              </div>
+              <div className="profile-group">
+                <label>Company Size</label>
+                <input 
+                  type="text" 
+                  value={profile.companySize} 
+                  onChange={(e) => setProfile({...profile, companySize: e.target.value})} 
+                  placeholder="e.g. 51-200 employees"
                 />
               </div>
               <div className="profile-group">

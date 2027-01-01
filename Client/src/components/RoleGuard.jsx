@@ -6,8 +6,11 @@ const RoleGuard = ({ children, allowedRole }) => {
   const userStr = localStorage.getItem("jc_user");
   
   if (!userStr) {
-    // If no user is logged in, they can browse the public site, but let's let App.jsx handle specific protected routes
-    return children; 
+    // Company routes require authentication; public/seeker routes remain browsable
+    if (allowedRole === 'company') {
+      return <Navigate to="/login" state={{ role: 'company', returnTo: location.pathname }} replace />;
+    }
+    return children;
   }
 
   try {

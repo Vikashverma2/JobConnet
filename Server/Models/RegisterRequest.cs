@@ -17,4 +17,10 @@ public class RegisterRequest
 
     /// <summary>"seeker" or "company"</summary>
     public string Role { get; set; } = "seeker";
+
+    public string? Phone { get; set; }
+    public string? Location { get; set; }
+    public string? Industry { get; set; }
+    public string? Website { get; set; }
+    public string? CompanySize { get; set; }
 }

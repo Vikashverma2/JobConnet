@@ -83,6 +83,16 @@ export default function Navbar() {
             </Link>
           )}
 
+          {/* Show "Dashboard" for Company users */}
+          {isCompany && (
+            <Link
+              to="/company/dashboard"
+              className={`nav-item ${location.pathname === "/company/dashboard" ? "nav-active" : ""}`}
+            >
+              <span className="nav-icon">📊</span> Dashboard
+            </Link>
+          )}
+
           {/* Show "Applied Jobs" only for Job Seekers */}
           {isSeeker && (
             <Link

@@ -10,7 +10,7 @@ function getStoredUser() {
 }
 
 function authHeaders() {
-  const user  = getStoredUser();
+  const user = getStoredUser();
   const token = user.token || '';
   return {
     'Content-Type': 'application/json',
@@ -21,7 +21,7 @@ function authHeaders() {
 async function handleResponse(res) {
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
-    try { const j = await res.json(); msg = j.message || msg; } catch {}
+    try { const j = await res.json(); msg = j.message || msg; } catch { }
     throw new Error(msg);
   }
   return res.json();
@@ -39,6 +39,24 @@ export async function apiRegister(data) {
 
 export async function apiLogin(data) {
   const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return handleResponse(res);
+}
+
+export async function apiForgotPassword(data) {
+  const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return handleResponse(res);
+}
+
+export async function apiResetPassword(data) {
+  const res = await fetch(`${API_BASE}/auth/reset-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -100,6 +118,13 @@ export async function apiGetMyApplications(userId) {
 
 export async function apiGetJobApplications(jobId) {
   const res = await fetch(`${API_BASE}/applications/job/${jobId}`, {
+    headers: authHeaders(),
+  });
+  return handleResponse(res);
+}
+
+export async function apiGetCompanyApplications(companyId) {
+  const res = await fetch(`${API_BASE}/applications/company/${companyId}`, {
     headers: authHeaders(),
   });
   return handleResponse(res);

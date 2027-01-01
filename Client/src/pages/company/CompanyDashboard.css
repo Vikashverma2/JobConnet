@@ -549,10 +549,15 @@
   border: 1px solid rgba(255, 255, 255, 0.6);
   overflow: hidden;
   animation: fadeIn 0.4s ease-out;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 160px); /* Prevents the whole page from scrolling */
 }
 
 .post-job-form {
   padding: var(--space-8);
+  overflow-y: auto; /* Makes only the form fields scroll */
+  flex: 1;
 }
 
 .form-section {
@@ -641,4 +646,47 @@
 }
 .btn-post-job-tab:hover {
   transform: translateY(-2px);
+}
+
+.dashboard-toast {
+  padding: 0.75rem 1.1rem;
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-6);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.dashboard-toast-success {
+  background: var(--color-success-alpha);
+  color: #15803d;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+.dashboard-toast-error {
+  background: var(--color-danger-alpha);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.job-card-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.job-delete-btn {
+  background: transparent;
+  border: 1px solid var(--color-border-light);
+  color: var(--color-text-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.6rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all var(--transition-fast);
+}
+.job-delete-btn:hover {
+  background: var(--color-danger-alpha);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
 }

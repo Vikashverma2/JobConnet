@@ -20,5 +20,26 @@ namespace Server.Models
 
         [BsonElement("role")]
         public string Role { get; set; } = "seeker";
+
+        [BsonElement("phone")]
+        public string? Phone { get; set; }
+
+        [BsonElement("location")]
+        public string? Location { get; set; }
+
+        [BsonElement("industry")]
+        public string? Industry { get; set; }
+
+        [BsonElement("website")]
+        public string? Website { get; set; }
+
+        [BsonElement("companySize")]
+        public string? CompanySize { get; set; }
+
+        [BsonElement("resetCode")]
+        public string? ResetCode { get; set; }
+
+        [BsonElement("resetCodeExpiry")]
+        public DateTime? ResetCodeExpiry { get; set; }
     }
 }

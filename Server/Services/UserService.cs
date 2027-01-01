@@ -34,22 +34,32 @@ public class UserService : IUserService
 
         var user = new User
         {
-            Name     = request.Name.Trim(),
-            Email    = request.Email.ToLower().Trim(),
-            Password = HashPassword(request.Password),
-            Role     = request.Role
+            Name        = request.Name.Trim(),
+            Email       = request.Email.ToLower().Trim(),
+            Password    = HashPassword(request.Password),
+            Role        = request.Role,
+            Phone       = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            Location    = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim(),
+            Industry    = string.IsNullOrWhiteSpace(request.Industry) ? null : request.Industry.Trim(),
+            Website     = string.IsNullOrWhiteSpace(request.Website) ? null : request.Website.Trim(),
+            CompanySize = string.IsNullOrWhiteSpace(request.CompanySize) ? null : request.CompanySize.Trim()
         };
 
         await _usersCollection.InsertOneAsync(user);
 
         return new AuthResponse
         {
-            Token   = GenerateJwtToken(user),
-            Id      = user.Id ?? string.Empty,
-            Name    = user.Name,
-            Email   = user.Email,
-            Role    = user.Role,
-            Message = "Registration successful."
+            Token       = GenerateJwtToken(user),
+            Id          = user.Id ?? string.Empty,
+            Name        = user.Name,
+            Email       = user.Email,
+            Role        = user.Role,
+            Phone       = user.Phone,
+            Location    = user.Location,
+            Industry    = user.Industry,
+            Website     = user.Website,
+            CompanySize = user.CompanySize,
+            Message     = "Registration successful."
         };
     }
 
@@ -69,12 +79,17 @@ public class UserService : IUserService
 
         return new AuthResponse
         {
-            Token   = GenerateJwtToken(user),
-            Id      = user.Id ?? string.Empty,
-            Name    = user.Name,
-            Email   = user.Email,
-            Role    = user.Role,
-            Message = "Login successful."
+            Token       = GenerateJwtToken(user),
+            Id          = user.Id ?? string.Empty,
+            Name        = user.Name,
+            Email       = user.Email,
+            Role        = user.Role,
+            Phone       = user.Phone,
+            Location    = user.Location,
+            Industry    = user.Industry,
+            Website     = user.Website,
+            CompanySize = user.CompanySize,
+            Message     = "Login successful."
         };
     }
 
@@ -82,6 +97,53 @@ public class UserService : IUserService
     public async Task<User?> GetById(string id)
     {
         return await _usersCollection.Find(u => u.Id == id).FirstOrDefaultAsync();
+    }
+
+    // ── Forgot / Reset Password ───────────────────────────────────────────
+    public async Task<string?> RequestPasswordReset(string email, string role)
+    {
+        var normalizedEmail = email.ToLower().Trim();
+        var user = await _usersCollection
+            .Find(u => u.Email == normalizedEmail && (string.IsNullOrEmpty(role) || u.Role == role))
+            .FirstOrDefaultAsync();
+
+        if (user == null)
+            return null;
+
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var update = Builders<User>.Update
+            .Set(u => u.ResetCode, code)
+            .Set(u => u.ResetCodeExpiry, DateTime.UtcNow.AddMinutes(15));
+
+        await _usersCollection.UpdateOneAsync(u => u.Id == user.Id, update);
+        return code;
+    }
+
+    public async Task<bool> ResetPassword(string email, string role, string code, string newPassword)
+    {
+        var normalizedEmail = email.ToLower().Trim();
+        var trimmedCode = code.Trim();
+
+        var user = await _usersCollection
+            .Find(u => u.Email == normalizedEmail && (string.IsNullOrEmpty(role) || u.Role == role))
+            .FirstOrDefaultAsync();
+
+        if (user == null ||
+            string.IsNullOrEmpty(user.ResetCode) ||
+            user.ResetCode != trimmedCode ||
+            user.ResetCodeExpiry == null ||
+            user.ResetCodeExpiry < DateTime.UtcNow)
+        {
+            return false;
+        }
+
+        var update = Builders<User>.Update
+            .Set(u => u.Password, HashPassword(newPassword))
+            .Set(u => u.ResetCode, null)
+            .Set(u => u.ResetCodeExpiry, null);
+
+        await _usersCollection.UpdateOneAsync(u => u.Id == user.Id, update);
+        return true;
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────

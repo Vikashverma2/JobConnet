@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Navbar from "../../components/Navbar";
+import { apiCreateJob } from "../../api/api";
 import "./PostJob.css";
 
 const CATEGORIES = [
@@ -27,6 +28,7 @@ export default function PostJob() {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [newJobId, setNewJobId] = useState(null);
+  const [apiError, setApiError] = useState("");
 
   // Form State
   const [form, setForm] = useState({
@@ -91,46 +93,42 @@ export default function PostJob() {
     return Object.keys(e).length === 0;
   };
 
-  const handleSubmit = (ev) => {
+  const handleSubmit = async (ev) => {
     ev.preventDefault();
     if (!validateForm()) return;
 
     setSubmitting(true);
-    setTimeout(() => {
-      const storedJobs = JSON.parse(localStorage.getItem("jc_jobs") || "[]");
-      
-      const randomColors = ["#2d7ef7", "#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#f97316", "#6366f1", "#14b8a6", "#ec4899"];
-      const randomColor = randomColors[Math.floor(Math.random() * randomColors.length)];
-      
-      const jobId = Date.now().toString();
+    setApiError("");
 
-      const newJob = {
-        id: jobId,
-        title: form.title.trim(),
-        company: user?.name || "My Company",
-        location: form.location.trim(),
-        type: form.type,
-        category: form.category,
-        salary: form.salary.trim(),
-        salaryMin: Number(form.salaryMin),
-        experience: form.experience.trim(),
-        openings: Number(form.openings) || 1,
-        color: randomColor,
-        description: form.description.trim(),
-        requirements: form.requirements.split("\n").map(r => r.trim()).filter(Boolean),
-        responsibilities: form.responsibilities.split("\n").map(r => r.trim()).filter(Boolean),
-        benefits: form.benefits.split("\n").map(r => r.trim()).filter(Boolean),
-        isNew: true
-      };
+    const randomColors = ["#2d7ef7", "#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#f97316", "#6366f1", "#14b8a6", "#ec4899"];
+    const randomColor = randomColors[Math.floor(Math.random() * randomColors.length)];
 
-      storedJobs.unshift(newJob);
-      localStorage.setItem("jc_jobs", JSON.stringify(storedJobs));
-      
-      setNewJobId(jobId);
-      setSubmitting(false);
+    const newJobPayload = {
+      title: form.title.trim(),
+      company: user?.name || "My Company",
+      companyId: user?.id || "",
+      location: form.location.trim(),
+      type: form.type,
+      workMode: form.type === "Remote" ? "Remote" : "On-site",
+      category: form.category,
+      salary: form.salary.trim(),
+      salaryMin: Number(form.salaryMin),
+      experience: form.experience.trim(),
+      openings: Number(form.openings) || 1,
+      color: randomColor,
+      description: form.description.trim(),
+      requirements: form.requirements.split("\n").map(r => r.trim()).filter(Boolean),
+      responsibilities: form.responsibilities.split("\n").map(r => r.trim()).filter(Boolean),
+      benefits: form.benefits.split("\n").map(r => r.trim()).filter(Boolean),
+      skills: [],
+      isNew: true
+    };
+
+    try {
+      const created = await apiCreateJob(newJobPayload);
+      setNewJobId(created.id);
       setSuccess(true);
-      
-      // Reset form
+
       setForm({
         title: "",
         category: "Engineering",
@@ -145,7 +143,11 @@ export default function PostJob() {
         responsibilities: "",
         benefits: ""
       });
-    }, 1200);
+    } catch (err) {
+      setApiError(err.message || "Failed to publish job. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSwitchToCompany = () => {
@@ -284,6 +286,12 @@ export default function PostJob() {
                   <h2>Post a New Job Opening</h2>
                   <p>Publish an opening instantly to get applications from verified candidates.</p>
                 </div>
+
+                {apiError && (
+                  <div style={{ marginBottom: "1rem", padding: "0.75rem 1rem", borderRadius: "10px", background: "#fef2f2", border: "1px solid #fecaca", color: "#dc2626", fontSize: "0.88rem", fontWeight: 500 }}>
+                    {apiError}
+                  </div>
+                )}
 
                 <form onSubmit={handleSubmit} className="pj-form">
                   <div className="pj-form-section">
