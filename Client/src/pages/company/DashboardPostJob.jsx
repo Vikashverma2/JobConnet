@@ -1,17 +1,18 @@
 import React, { useState } from "react";
-import "./CompanyDashboard.css"; // We will add specific form styles here later
+import { useApp } from "../../context/AppContext";
+import {
+  JOB_CATEGORIES,
+  DASHBOARD_JOB_TYPES,
+  WORK_MODES,
+  EXP_LEVELS,
+} from "../../constants/jobConstants";
+import "./CompanyDashboard.css";
 
-const CATEGORIES = [
-  "Engineering", "Design", "QA", "Analytics", "Cloud", 
-  "AI / ML", "Support", "Marketing", "Product", 
-  "Security", "Content", "Management"
-];
-
-const JOB_TYPES = ["Full-time", "Part-time", "Contract", "Internship"];
-const WORK_MODES = ["Remote", "Hybrid", "On-site"];
-const EXP_LEVELS = ["Fresher", "1-3 Years", "3-5 Years", "5-8 Years", "8+ Years"];
+const CATEGORIES = JOB_CATEGORIES;
+const JOB_TYPES = DASHBOARD_JOB_TYPES;
 
 export default function DashboardPostJob({ companyId, companyName, onJobPosted, onCancel }) {
+  const { dispatch, jobActions } = useApp();
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -60,9 +61,6 @@ export default function DashboardPostJob({ companyId, companyName, onJobPosted, 
     if (!validateForm()) return;
 
     setSubmitting(true);
-    
-    const randomColors = ["#2d7ef7", "#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#f97316"];
-    const randomColor = randomColors[Math.floor(Math.random() * randomColors.length)];
 
     const jobPayload = {
       title: form.title.trim(),
@@ -76,7 +74,6 @@ export default function DashboardPostJob({ companyId, companyName, onJobPosted, 
       salaryMin: Number(form.salaryMin),
       experience: form.experience,
       openings: Number(form.openings),
-      color: randomColor,
       description: form.description.trim(),
       requirements: form.requirements.split("\n").map(r => r.trim()).filter(Boolean),
       responsibilities: form.responsibilities.split("\n").map(r => r.trim()).filter(Boolean),
@@ -85,26 +82,13 @@ export default function DashboardPostJob({ companyId, companyName, onJobPosted, 
       isNew: true
     };
 
-    try {
-      const res = await fetch("http://localhost:5190/api/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(jobPayload)
-      });
+    const res = await jobActions.create(dispatch, jobPayload);
+    setSubmitting(false);
 
-      if (res.ok) {
-        const createdJob = await res.json();
-        onJobPosted(createdJob); // Call parent callback
-      } else {
-        const errData = await res.json();
-        console.error("Failed to create job", errData);
-        alert(errData.message || "Failed to post job");
-      }
-    } catch (err) {
-      console.error("Network error:", err);
-      alert("Network error occurred while posting the job.");
-    } finally {
-      setSubmitting(false);
+    if (res.ok) {
+      onJobPosted(res.data);
+    } else {
+      alert(res.error || "Failed to post job");
     }
   };
 

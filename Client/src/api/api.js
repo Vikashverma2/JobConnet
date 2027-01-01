@@ -1,152 +1,78 @@
-// ─────────────────────────────────────────────────────────────────────────
-// JobConnect API Utility  –  all calls go through http://localhost:5190/api
-// ─────────────────────────────────────────────────────────────────────────
 const API_BASE = 'http://localhost:5190/api';
 
-// ── helpers ──────────────────────────────────────────────────────────────
-function getStoredUser() {
-  try { return JSON.parse(localStorage.getItem('jc_user') || '{}'); }
-  catch { return {}; }
-}
-
-function authHeaders() {
-  const user = getStoredUser();
-  const token = user.token || '';
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
-async function handleResponse(res) {
-  if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try { const j = await res.json(); msg = j.message || msg; } catch { }
-    throw new Error(msg);
+const getStoredUser = () => {
+  const raw = localStorage.getItem('jc_user');
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
   }
-  return res.json();
-}
+};
+
+const authHeaders = (withAuth = false) => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (withAuth) {
+    const token = getStoredUser().token;
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+};
+
+const request = async (url, options = {}) => {
+  try {
+    const res = await fetch(url, options);
+    const data = await res.json().catch(() => ({}));
+
+    if (res.ok) {
+      return { ok: true, data };
+    }
+    return { ok: false, error: data.message || `Request failed (${res.status})` };
+  } catch {
+    return { ok: false, error: 'Network error. Please check if the server is running.' };
+  }
+};
+
+const getJson = (url, withAuth = false) =>
+  request(url, { headers: authHeaders(withAuth) });
+
+const postJson = (url, body, withAuth = false) =>
+  request(url, {
+    method: 'POST',
+    headers: authHeaders(withAuth),
+    body: JSON.stringify(body),
+  });
+
+const patchJson = (url, body, withAuth = false) =>
+  request(url, {
+    method: 'PATCH',
+    headers: authHeaders(withAuth),
+    body: JSON.stringify(body),
+  });
+
+const deleteJson = (url, withAuth = false) =>
+  request(url, {
+    method: 'DELETE',
+    headers: authHeaders(withAuth),
+  });
 
 // ── AUTH ─────────────────────────────────────────────────────────────────
-export async function apiRegister(data) {
-  const res = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  return handleResponse(res);
-}
-
-export async function apiLogin(data) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  return handleResponse(res);
-}
-
-export async function apiForgotPassword(data) {
-  const res = await fetch(`${API_BASE}/auth/forgot-password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  return handleResponse(res);
-}
-
-export async function apiResetPassword(data) {
-  const res = await fetch(`${API_BASE}/auth/reset-password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  return handleResponse(res);
-}
+export const apiRegister = (data) => postJson(`${API_BASE}/auth/register`, data);
+export const apiLogin = (data) => postJson(`${API_BASE}/auth/login`, data);
+export const apiForgotPassword = (data) => postJson(`${API_BASE}/auth/forgot-password`, data);
+export const apiResetPassword = (data) => postJson(`${API_BASE}/auth/reset-password`, data);
 
 // ── JOBS ─────────────────────────────────────────────────────────────────
-export async function apiGetJobs() {
-  const res = await fetch(`${API_BASE}/jobs`);
-  return handleResponse(res);
-}
-
-export async function apiGetJobById(id) {
-  const res = await fetch(`${API_BASE}/jobs/${id}`);
-  return handleResponse(res);
-}
-
-export async function apiGetJobsByCompany(companyId) {
-  const res = await fetch(`${API_BASE}/jobs/company/${companyId}`, {
-    headers: authHeaders(),
-  });
-  return handleResponse(res);
-}
-
-export async function apiCreateJob(job) {
-  const res = await fetch(`${API_BASE}/jobs`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify(job),
-  });
-  return handleResponse(res);
-}
-
-export async function apiDeleteJob(id, companyId) {
-  const res = await fetch(`${API_BASE}/jobs/${id}?companyId=${companyId}`, {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  return handleResponse(res);
-}
+export const apiGetJobs = () => getJson(`${API_BASE}/jobs`);
+export const apiGetJobById = (id) => getJson(`${API_BASE}/jobs/${id}`);
+export const apiGetJobsByCompany = (companyId) => getJson(`${API_BASE}/jobs/company/${companyId}`, true);
+export const apiCreateJob = (job) => postJson(`${API_BASE}/jobs`, job, true);
+export const apiDeleteJob = (id, companyId) => deleteJson(`${API_BASE}/jobs/${id}?companyId=${companyId}`, true);
 
 // ── JOB APPLICATIONS ─────────────────────────────────────────────────────
-export async function apiApplyJob(application) {
-  const res = await fetch(`${API_BASE}/applications`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify(application),
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetMyApplications(userId) {
-  const res = await fetch(`${API_BASE}/applications/user/${userId}`, {
-    headers: authHeaders(),
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetJobApplications(jobId) {
-  const res = await fetch(`${API_BASE}/applications/job/${jobId}`, {
-    headers: authHeaders(),
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetCompanyApplications(companyId) {
-  const res = await fetch(`${API_BASE}/applications/company/${companyId}`, {
-    headers: authHeaders(),
-  });
-  return handleResponse(res);
-}
-
-export async function apiCheckApplied(jobId, userId) {
-  try {
-    const res = await fetch(
-      `${API_BASE}/applications/check?jobId=${jobId}&userId=${userId}`,
-      { headers: authHeaders() }
-    );
-    return handleResponse(res);
-  } catch {
-    return { hasApplied: false };
-  }
-}
-
-export async function apiUpdateApplicationStatus(appId, status) {
-  const res = await fetch(`${API_BASE}/applications/${appId}/status`, {
-    method: 'PATCH',
-    headers: authHeaders(),
-    body: JSON.stringify({ status }),
-  });
-  return handleResponse(res);
-}
+export const apiApplyJob = (application) => postJson(`${API_BASE}/applications`, application, true);
+export const apiGetMyApplications = (userId) => getJson(`${API_BASE}/applications/user/${userId}`, true);
+export const apiGetJobApplications = (jobId) => getJson(`${API_BASE}/applications/job/${jobId}`, true);
+export const apiGetCompanyApplications = (companyId) => getJson(`${API_BASE}/applications/company/${companyId}`, true);
+export const apiCheckApplied = (jobId, userId) => getJson(`${API_BASE}/applications/check?jobId=${jobId}&userId=${userId}`, true);
+export const apiUpdateApplicationStatus = (appId, status) => patchJson(`${API_BASE}/applications/${appId}/status`, { status }, true);

@@ -1,26 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardPostJob from './DashboardPostJob';
-import {
-  apiGetJobsByCompany,
-  apiGetCompanyApplications,
-  apiUpdateApplicationStatus,
-  apiDeleteJob,
-} from '../../api/api';
+import { useApp } from '../../context/AppContext';
 import './CompanyDashboard.css';
 
 const CompanyDashboard = () => {
   const navigate = useNavigate();
+  const { state, dispatch, authActions, jobActions, applicationActions } = useApp();
   const [activeTab, setActiveTab] = useState('overview');
-  const [jobs, setJobs] = useState([]);
-  const [applications, setApplications] = useState([]);
   const [selectedJob, setSelectedJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
 
-  const userStr = localStorage.getItem('jc_user');
-  const user = userStr ? JSON.parse(userStr) : null;
+  const user = state.auth.user;
+  const jobs = state.jobs.companyItems;
+  const applications = state.applications.items;
   const companyId = user ? user.id : 'dummy-company-id';
   const companyName = user ? user.name : 'Your Company';
 
@@ -44,31 +39,21 @@ const CompanyDashboard = () => {
 
   const fetchDashboardData = async () => {
     setLoading(true);
-    try {
-      const [jobsData, appsData] = await Promise.all([
-        apiGetJobsByCompany(companyId),
-        apiGetCompanyApplications(companyId),
-      ]);
-      setJobs(jobsData);
-      setApplications(appsData);
-    } catch (error) {
-      console.error('Failed to fetch dashboard data:', error);
-      showToast(error.message || 'Failed to load dashboard data.', 'error');
-    } finally {
-      setLoading(false);
-    }
+    const [jobsRes, appsRes] = await Promise.all([
+      jobActions.fetchByCompany(dispatch, companyId),
+      applicationActions.fetchCompanyApplications(dispatch, companyId),
+    ]);
+    if (!jobsRes.ok) showToast(jobsRes.error || 'Failed to load jobs.', 'error');
+    else if (!appsRes.ok) showToast(appsRes.error || 'Failed to load candidates.', 'error');
+    setLoading(false);
   };
 
   const updateApplicationStatus = async (appId, newStatus) => {
-    try {
-      await apiUpdateApplicationStatus(appId, newStatus);
-      setApplications(applications.map(app =>
-        app.id === appId ? { ...app, status: newStatus } : app
-      ));
+    const res = await applicationActions.updateStatus(dispatch, appId, newStatus);
+    if (res.ok) {
       showToast(`Candidate status updated to ${newStatus}.`);
-    } catch (error) {
-      console.error('Failed to update status:', error);
-      showToast(error.message || 'Failed to update status.', 'error');
+    } else {
+      showToast(res.error || 'Failed to update status.', 'error');
     }
   };
 
@@ -76,23 +61,19 @@ const CompanyDashboard = () => {
     e.stopPropagation();
     if (!window.confirm(`Delete "${jobTitle}"? This cannot be undone.`)) return;
 
-    try {
-      await apiDeleteJob(jobId, companyId);
-      setJobs(jobs.filter(j => j.id !== jobId));
-      if (selectedJob?.id === jobId) {
-        setSelectedJob(null);
-      }
+    const res = await jobActions.remove(dispatch, jobId, companyId);
+    if (res.ok) {
+      if (selectedJob?.id === jobId) setSelectedJob(null);
       showToast(`Deleted "${jobTitle}".`);
-    } catch (error) {
-      console.error('Failed to delete job:', error);
-      showToast(error.message || 'Failed to delete job.', 'error');
+    } else {
+      showToast(res.error || 'Failed to delete job.', 'error');
     }
   };
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
     if (user) {
-      const updatedUser = {
+      authActions.saveProfile(dispatch, {
         ...user,
         name: profile.companyName.trim() || user.name,
         website: profile.website,
@@ -100,16 +81,13 @@ const CompanyDashboard = () => {
         location: profile.location,
         companySize: profile.companySize,
         description: profile.description,
-      };
-      localStorage.setItem('jc_user', JSON.stringify(updatedUser));
-      window.dispatchEvent(new Event('jc_auth_change'));
+      });
     }
     showToast('Company profile saved.');
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("jc_user");
-    window.dispatchEvent(new Event("jc_auth_change"));
+    authActions.logout(dispatch);
     navigate('/login', { replace: true });
   };
 
@@ -382,8 +360,7 @@ const CompanyDashboard = () => {
             companyId={companyId} 
             companyName={companyName} 
             onCancel={() => setActiveTab('jobs')}
-            onJobPosted={(newJob) => {
-              setJobs([newJob, ...jobs]);
+            onJobPosted={() => {
               setActiveTab('jobs');
             }} 
           />

@@ -1,30 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Navbar from "../../components/Navbar";
-import { apiCreateJob } from "../../api/api";
+import { useApp } from "../../context/AppContext";
+import { JOB_CATEGORIES, JOB_TYPES } from "../../constants/jobConstants";
 import "./PostJob.css";
 
-const CATEGORIES = [
-  "Engineering",
-  "Design",
-  "QA",
-  "Analytics",
-  "Cloud",
-  "AI / ML",
-  "Support",
-  "Marketing",
-  "Product",
-  "Security",
-  "Content",
-  "Management"
-];
-
-const JOB_TYPES = ["Full-time", "Part-time", "Contract", "Remote"];
+const CATEGORIES = JOB_CATEGORIES;
 
 export default function PostJob() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { state, dispatch, authActions, jobActions } = useApp();
+  const user = state.auth.user;
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [newJobId, setNewJobId] = useState(null);
@@ -47,26 +33,6 @@ export default function PostJob() {
   });
 
   const [errors, setErrors] = useState({});
-
-  useEffect(() => {
-    const checkUser = () => {
-      const stored = localStorage.getItem("jc_user");
-      if (stored) {
-        try {
-          setUser(JSON.parse(stored));
-        } catch (e) {
-          console.error("Error parsing user", e);
-        }
-      } else {
-        setUser(null);
-      }
-      setLoading(false);
-    };
-
-    checkUser();
-    window.addEventListener("jc_auth_change", checkUser);
-    return () => window.removeEventListener("jc_auth_change", checkUser);
-  }, []);
 
   const handleChange = (field, value) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -100,9 +66,6 @@ export default function PostJob() {
     setSubmitting(true);
     setApiError("");
 
-    const randomColors = ["#2d7ef7", "#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#f97316", "#6366f1", "#14b8a6", "#ec4899"];
-    const randomColor = randomColors[Math.floor(Math.random() * randomColors.length)];
-
     const newJobPayload = {
       title: form.title.trim(),
       company: user?.name || "My Company",
@@ -115,7 +78,6 @@ export default function PostJob() {
       salaryMin: Number(form.salaryMin),
       experience: form.experience.trim(),
       openings: Number(form.openings) || 1,
-      color: randomColor,
       description: form.description.trim(),
       requirements: form.requirements.split("\n").map(r => r.trim()).filter(Boolean),
       responsibilities: form.responsibilities.split("\n").map(r => r.trim()).filter(Boolean),
@@ -124,9 +86,11 @@ export default function PostJob() {
       isNew: true
     };
 
-    try {
-      const created = await apiCreateJob(newJobPayload);
-      setNewJobId(created.id);
+    const res = await jobActions.create(dispatch, newJobPayload);
+    setSubmitting(false);
+
+    if (res.ok) {
+      setNewJobId(res.data.id);
       setSuccess(true);
 
       setForm({
@@ -143,27 +107,15 @@ export default function PostJob() {
         responsibilities: "",
         benefits: ""
       });
-    } catch (err) {
-      setApiError(err.message || "Failed to publish job. Please try again.");
-    } finally {
-      setSubmitting(false);
+    } else {
+      setApiError(res.error || "Failed to publish job. Please try again.");
     }
   };
 
   const handleSwitchToCompany = () => {
-    localStorage.removeItem("jc_user");
-    window.dispatchEvent(new Event("jc_auth_change"));
+    authActions.logout(dispatch);
     navigate("/signup", { state: { role: "company", returnTo: "/post-job" } });
   };
-
-  if (loading) {
-    return (
-      <div className="pj-loading-container">
-        <div className="pj-spinner" />
-        <p>Verifying credentials...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="pj-page">

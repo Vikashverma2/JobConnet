@@ -1,44 +1,32 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { getCombinedJobs } from '../../data/JobsData';
+import { useApp } from '../../context/AppContext';
+import { CATEGORY_ICONS, getCompanyInitials } from '../../constants/jobConstants';
 
 const TYPE_FILTERS = ['All', 'Full-time', 'Contract', 'Part-time'];
 
-const categoryIcons = {
-  Engineering: '⚙️',
-  Design: '🎨',
-  QA: '🧪',
-  Analytics: '📊',
-  Cloud: '☁️',
-  'AI / ML': '🤖',
-  Support: '🎧',
-  Marketing: '📣',
-};
-
-function getInitials(name) {
-  return name
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 function JobList() {
   const navigate = useNavigate();
+  const { state, dispatch, jobActions, applicationActions } = useApp();
   const [activeFilter, setActiveFilter] = useState('All');
-  const [applied, setApplied] = useState(
-    () => JSON.parse(localStorage.getItem('appliedJobs')) || []
-  );
+  const jobsData = state.jobs.items;
+  const applied = state.applications.appliedIds;
+  const user = state.auth.user;
 
-  const jobsData = getCombinedJobs();
+  useEffect(() => {
+    jobActions.fetchAll(dispatch);
+    if (user?.id && user.role === 'seeker') {
+      applicationActions.fetchAppliedIds(dispatch, user.id);
+    }
+  }, [dispatch, user?.id, user?.role]);
 
   const handleApply = (id) => {
-    const updated = applied.includes(id) ? applied : [...applied, id];
-    setApplied(updated);
-    localStorage.setItem('appliedJobs', JSON.stringify(updated));
-    navigate('/applied-jobs');
+    if (!user) {
+      navigate('/login', { state: { returnTo: `/job/${id}/apply` } });
+    } else {
+      navigate(`/job/${id}/apply`);
+    }
   };
 
   const filtered =
@@ -86,12 +74,12 @@ function JobList() {
                 className="company-avatar"
                 style={{ background: `${job.color}18`, color: job.color }}
               >
-                {getInitials(job.company)}
+                {getCompanyInitials(job.company)}
               </div>
               <div className="jc-meta">
                 <span className="jc-company">{job.company}</span>
                 <span className="jc-category">
-                  {categoryIcons[job.category] || '💼'} {job.category}
+                  {CATEGORY_ICONS[job.category] || '💼'} {job.category}
                 </span>
               </div>
               {job.isNew && <span className="jc-new-badge">New</span>}

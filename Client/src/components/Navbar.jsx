@@ -1,52 +1,24 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { JCLogoIcon } from "./JCLogo";
+import { useApp } from "../context/AppContext";
 import "./Navbar.css";
 
 export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [user, setUser] = useState(null);
+  const { state, dispatch, authActions } = useApp();
+  const user = state.auth.user;
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    // Load initial user state
-    const loadUser = () => {
-      const stored = localStorage.getItem("jc_user");
-      if (stored) {
-        try {
-          setUser(JSON.parse(stored));
-        } catch (e) {
-          console.error("Failed to parse jc_user", e);
-        }
-      } else {
-        setUser(null);
-      }
-    };
-
-    loadUser();
-
-    // Set up a listener for storage events (if changed in other tabs/windows)
-    window.addEventListener("storage", loadUser);
-
-    // Custom event listener for local login/logout state changes
-    window.addEventListener("jc_auth_change", loadUser);
-
     const onScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", onScroll);
-
-    return () => {
-      window.removeEventListener("storage", loadUser);
-      window.removeEventListener("jc_auth_change", loadUser);
-      window.removeEventListener("scroll", onScroll);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem("jc_user");
-    setUser(null);
-    // Dispatch auth change event so other components know
-    window.dispatchEvent(new Event("jc_auth_change"));
+    authActions.logout(dispatch);
     navigate("/");
   };
 

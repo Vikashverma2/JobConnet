@@ -1,35 +1,24 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getCombinedJobs } from '../../data/JobsData';
+import { useApp } from '../../context/AppContext';
+import {
+  CATEGORY_ICONS,
+  JOB_CATEGORIES,
+  JOB_TYPES,
+  SALARY_RANGES,
+  getCompanyInitials,
+} from '../../constants/jobConstants';
 import Navbar from '../../components/Navbar';
 
-const CATEGORY_ICONS = {
-  Engineering: '⚙️', Design: '🎨', QA: '🧪', Analytics: '📊',
-  Cloud: '☁️', 'AI / ML': '🤖', Support: '🎧', Marketing: '📣',
-  Product: '📦', Security: '🔐', Content: '✍️', Management: '📋',
-};
-
-const TYPES      = ['All', 'Full-time', 'Part-time', 'Contract', 'Remote'];
-const CATEGORIES = [
-  'All', 'Engineering', 'Design', 'QA', 'Analytics',
-  'Cloud', 'AI / ML', 'Support', 'Marketing', 'Product',
-  'Security', 'Content', 'Management'
-];
-const SALARY_RANGES = [
-  { label: 'Any Salary',     min: 0 },
-  { label: 'Up to ₹6L',     min: 0,       max: 600000 },
-  { label: '₹6L – ₹12L',   min: 600000,  max: 1200000 },
-  { label: '₹12L – ₹20L',  min: 1200000, max: 2000000 },
-  { label: '₹20L+',         min: 2000000  },
-];
-
-function getInitials(name) {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-}
+const TYPES = ['All', ...JOB_TYPES];
+const CATEGORIES = ['All', ...JOB_CATEGORIES];
 
 export default function FindJobs() {
   const navigate = useNavigate();
-  const ALL_JOBS = useMemo(() => getCombinedJobs(), []);
+  const { state, dispatch, jobActions, applicationActions } = useApp();
+  const allJobs = state.jobs.items;
+  const applied = state.applications.appliedIds;
+  const user = state.auth.user;
 
   const [keyword,  setKeyword]  = useState('');
   const [location, setLocation] = useState('');
@@ -37,24 +26,30 @@ export default function FindJobs() {
   const [category, setCategory] = useState('All');
   const [salaryIdx,setSalaryIdx]= useState(0);
   const [sortBy,   setSortBy]   = useState('relevance');
-  const [applied,  setApplied]  = useState(() => JSON.parse(localStorage.getItem('appliedJobs')) || []);
+
+  useEffect(() => {
+    jobActions.fetchAll(dispatch);
+    if (user?.id && user.role === 'seeker') {
+      applicationActions.fetchAppliedIds(dispatch, user.id);
+    }
+  }, [dispatch, user?.id, user?.role]);
 
   /* ── search + filter logic ── */
   const results = useMemo(() => {
-    let list = ALL_JOBS;
+    let list = allJobs;
 
     if (keyword.trim()) {
       const kw = keyword.toLowerCase();
       list = list.filter(j =>
-        j.title.toLowerCase().includes(kw) ||
-        j.company.toLowerCase().includes(kw) ||
-        j.category.toLowerCase().includes(kw) ||
-        j.description.toLowerCase().includes(kw)
+        (j.title || '').toLowerCase().includes(kw) ||
+        (j.company || '').toLowerCase().includes(kw) ||
+        (j.category || '').toLowerCase().includes(kw) ||
+        (j.description || '').toLowerCase().includes(kw)
       );
     }
     if (location.trim()) {
       const loc = location.toLowerCase();
-      list = list.filter(j => j.location.toLowerCase().includes(loc));
+      list = list.filter(j => (j.location || '').toLowerCase().includes(loc));
     }
     if (type !== 'All')     list = list.filter(j => j.type === type);
     if (category !== 'All') list = list.filter(j => j.category === category);
@@ -62,22 +57,22 @@ export default function FindJobs() {
     const range = SALARY_RANGES[salaryIdx];
     if (range.min > 0 || range.max) {
       list = list.filter(j =>
-        j.salaryMin >= range.min && (range.max == null || j.salaryMin <= range.max)
+        (j.salaryMin || 0) >= range.min && (range.max == null || (j.salaryMin || 0) <= range.max)
       );
     }
 
-    if (sortBy === 'salary-high') list = [...list].sort((a, b) => b.salaryMin - a.salaryMin);
-    if (sortBy === 'salary-low')  list = [...list].sort((a, b) => a.salaryMin - b.salaryMin);
-    if (sortBy === 'company')     list = [...list].sort((a, b) => a.company.localeCompare(b.company));
+    if (sortBy === 'salary-high') list = [...list].sort((a, b) => (b.salaryMin || 0) - (a.salaryMin || 0));
+    if (sortBy === 'salary-low')  list = [...list].sort((a, b) => (a.salaryMin || 0) - (b.salaryMin || 0));
+    if (sortBy === 'company')     list = [...list].sort((a, b) => (a.company || '').localeCompare(b.company || ''));
 
     return list;
-  }, [keyword, location, type, category, salaryIdx, sortBy]);
+  }, [allJobs, keyword, location, type, category, salaryIdx, sortBy]);
 
   const handleApply = (id) => {
-    if (!applied.includes(id)) {
-      const updated = [...applied, id];
-      setApplied(updated);
-      localStorage.setItem('appliedJobs', JSON.stringify(updated));
+    if (!user) {
+      navigate('/login', { state: { returnTo: `/job/${id}/apply` } });
+    } else {
+      navigate(`/job/${id}/apply`);
     }
   };
 
@@ -239,7 +234,7 @@ export default function FindJobs() {
                   {/* Top row */}
                   <div className="fj-card-top">
                     <div className="fj-avatar" style={{ background: `${job.color}18`, color: job.color }}>
-                      {getInitials(job.company)}
+                      {getCompanyInitials(job.company)}
                     </div>
                     <div className="fj-card-meta">
                       <span className="fj-company">{job.company}</span>

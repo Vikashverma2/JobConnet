@@ -1,32 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { getCombinedJobs } from '../../data/JobsData';
+import { useApp } from '../../context/AppContext';
+import { CATEGORY_ICONS, getCompanyInitials } from '../../constants/jobConstants';
 import Navbar from '../../components/Navbar';
-
-const CATEGORY_ICONS = {
-  Engineering: '⚙️', Design: '🎨', QA: '🧪', Analytics: '📊',
-  Cloud: '☁️', 'AI / ML': '🤖', Support: '🎧', Marketing: '📣',
-  Product: '📦', Security: '🔐', Content: '✍️', Management: '📋',
-};
-
-function getInitials(name) {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-}
 
 export default function JobDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const ALL_JOBS = getCombinedJobs();
-  const job = ALL_JOBS.find(j => j.id === id);
+  const { state, dispatch, jobActions, applicationActions } = useApp();
+  const user = state.auth.user;
+  const localMatch = state.jobs.items.find(j => j.id === id) || null;
+  const [job, setJob] = useState(localMatch);
+  const [loading, setLoading] = useState(!localMatch);
 
   const [saved, setSaved] = useState(() => {
     const s = JSON.parse(localStorage.getItem('savedJobs') || '[]');
     return s.includes(id);
   });
 
-  const isApplied = (JSON.parse(localStorage.getItem('appliedJobs') || '[]')).includes(id);
+  const [isApplied, setIsApplied] = useState(() => state.applications.appliedIds.includes(id));
 
-  const related = ALL_JOBS.filter(j => j.category === job?.category && j.id !== id).slice(0, 3);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const currentJob = await jobActions.fetchById(dispatch, id);
+      if (active) {
+        setJob(currentJob);
+        setLoading(false);
+      }
+      await jobActions.fetchAll(dispatch);
+
+      if (user?.id) {
+        const applied = await applicationActions.checkApplied(id, user.id);
+        if (active) setIsApplied(applied);
+      }
+    };
+    load();
+    return () => { active = false; };
+  }, [dispatch, id, user?.id]);
+
+  const related = state.jobs.items
+    .filter(j => job && j.category === job.category && j.id !== id)
+    .slice(0, 3);
+
+  if (loading) return (
+    <div className="jd-not-found">
+      <p>Loading job details...</p>
+    </div>
+  );
 
   if (!job) return (
     <div className="jd-not-found">
@@ -44,7 +65,7 @@ export default function JobDetails() {
   };
 
   // Auth guard: redirect to login if not logged in
-  const isLoggedIn = !!localStorage.getItem('jc_user');
+  const isLoggedIn = !!user;
   const handleApply = () => {
     if (!isLoggedIn) {
       navigate('/login', { state: { returnTo: `/job/${id}/apply` } });
@@ -76,7 +97,7 @@ export default function JobDetails() {
           <div className="jd-hero-card" style={{ '--jd-color': job.color }}>
             <div className="jd-hero-top">
               <div className="jd-big-avatar" style={{ background: `${job.color}18`, color: job.color }}>
-                {getInitials(job.company)}
+                {getCompanyInitials(job.company)}
               </div>
               <div className="jd-hero-info">
                 <h1 className="jd-job-title">{job.title}</h1>
@@ -127,7 +148,7 @@ export default function JobDetails() {
           <div className="jd-section-card">
             <h2 className="jd-section-title">Requirements</h2>
             <ul className="jd-list">
-              {job.requirements.map((r, i) => (
+              {(job.requirements || []).map((r, i) => (
                 <li key={i} className="jd-list-item">
                   <span className="jd-list-icon" style={{ color: job.color }}>✓</span>
                   {r}
@@ -140,7 +161,7 @@ export default function JobDetails() {
           <div className="jd-section-card">
             <h2 className="jd-section-title">Key Responsibilities</h2>
             <ul className="jd-list">
-              {job.responsibilities.map((r, i) => (
+              {(job.responsibilities || []).map((r, i) => (
                 <li key={i} className="jd-list-item">
                   <span className="jd-list-icon" style={{ color: job.color }}>→</span>
                   {r}
@@ -153,7 +174,7 @@ export default function JobDetails() {
           <div className="jd-section-card">
             <h2 className="jd-section-title">Benefits & Perks</h2>
             <div className="jd-benefits-grid">
-              {job.benefits.map((b, i) => (
+              {(job.benefits || []).map((b, i) => (
                 <div className="jd-benefit-chip" key={i} style={{ borderColor: `${job.color}40`, color: job.color }}>
                   <span>🎁</span> {b}
                 </div>
@@ -224,7 +245,7 @@ export default function JobDetails() {
               {related.map(rj => (
                 <Link to={`/job/${rj.id}`} key={rj.id} className="jd-related-card">
                   <div className="jd-rel-avatar" style={{ background: `${rj.color}18`, color: rj.color }}>
-                    {getInitials(rj.company)}
+                    {getCompanyInitials(rj.company)}
                   </div>
                   <div className="jd-rel-info">
                     <div className="jd-rel-title">{rj.title}</div>

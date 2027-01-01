@@ -1,30 +1,56 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { getCombinedJobs } from '../../data/JobsData';
+import { useApp } from '../../context/AppContext';
+import { getCompanyInitials } from '../../constants/jobConstants';
 import Navbar from '../../components/Navbar';
 
 const STEPS = ['Personal Info', 'Experience', 'Resume & Cover Letter', 'Review'];
 
-function getInitials(name) {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-}
-
 export default function JobApply() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const ALL_JOBS = getCombinedJobs();
-  const job = ALL_JOBS.find(j => j.id === id);
+  const { state, dispatch, jobActions, applicationActions } = useApp();
+  const storedUser = state.auth.user;
+  const localMatch = state.jobs.items.find(j => j.id === id) || null;
+  const [job, setJob] = useState(localMatch);
+  const [loading, setLoading] = useState(!localMatch);
+  const nameParts = (storedUser?.name || '').trim().split(/\s+/);
 
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [form, setForm] = useState({
-    firstName: '', lastName: '', email: '', phone: '', city: '',
+    firstName: nameParts[0] || '',
+    lastName: nameParts.slice(1).join(' ') || '',
+    email: storedUser?.email || '',
+    phone: storedUser?.phone || '',
+    city: storedUser?.location || '',
     currentRole: '', experience: '', currentSalary: '', noticePeriod: '',
     linkedin: '', portfolio: '',
     resumeName: '', coverLetter: '',
     agreeTerms: false,
   });
   const [errors, setErrors] = useState({});
+
+  useEffect(() => {
+    let active = true;
+    const loadJob = async () => {
+      const resolved = await jobActions.fetchById(dispatch, id);
+      if (active) {
+        if (resolved) setJob(resolved);
+        setLoading(false);
+      }
+    };
+    loadJob();
+    return () => { active = false; };
+  }, [dispatch, id]);
+
+  if (loading) return (
+    <div className="jd-not-found">
+      <p>Loading job details...</p>
+    </div>
+  );
 
   if (!job) return (
     <div className="jd-not-found">
@@ -64,13 +90,43 @@ export default function JobApply() {
   const next = () => { if (validateStep()) setStep(s => s + 1); };
   const back = () => setStep(s => s - 1);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!validateStep()) return;
-    const applied = JSON.parse(localStorage.getItem('appliedJobs') || '[]');
-    if (!applied.includes(id)) {
-      localStorage.setItem('appliedJobs', JSON.stringify([...applied, id]));
+
+    if (!storedUser?.id) {
+      navigate('/login', { state: { returnTo: `/job/${id}/apply` } });
+      return;
     }
-    setSubmitted(true);
+
+    setSubmitting(true);
+    setSubmitError('');
+
+    const res = await applicationActions.apply(dispatch, {
+      jobId: job.id,
+      jobTitle: job.title,
+      jobCompany: job.company,
+      userId: storedUser.id,
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim(),
+      phone: form.phone.trim(),
+      city: form.city.trim(),
+      linkedin: form.linkedin.trim(),
+      portfolio: form.portfolio.trim(),
+      currentRole: form.currentRole.trim(),
+      experience: form.experience,
+      currentSalary: form.currentSalary.trim(),
+      noticePeriod: form.noticePeriod,
+      resumeName: form.resumeName,
+      coverLetter: form.coverLetter.trim(),
+    });
+
+    setSubmitting(false);
+    if (res.ok) {
+      setSubmitted(true);
+    } else {
+      setSubmitError(res.error || 'Failed to submit application. Please try again.');
+    }
   };
 
   // ── Success screen ──
@@ -82,8 +138,8 @@ export default function JobApply() {
         <h2>Application Submitted!</h2>
         <p>Your application for <strong>{job.title}</strong> at <strong>{job.company}</strong> has been received. We'll notify you about the next steps.</p>
         <div className="apply-success-actions">
-          <button className="apply-success-btn-primary" onClick={() => navigate('/jobs')}>Browse More Jobs</button>
-          <button className="apply-success-btn-outline" onClick={() => navigate(`/job/${id}`)}>View Job Details</button>
+          <button className="apply-success-btn-primary" onClick={() => navigate('/applied-jobs')}>View My Applications</button>
+          <button className="apply-success-btn-outline" onClick={() => navigate('/jobs')}>Browse More Jobs</button>
         </div>
       </div>
     </div>
@@ -314,13 +370,18 @@ export default function JobApply() {
                   <span>I confirm all information is accurate and agree to JobConnect's <Link to="#">Terms of Service</Link> and <Link to="#">Privacy Policy</Link>.</span>
                 </label>
                 {errors.agreeTerms && <span className="field-error">{errors.agreeTerms}</span>}
+                {submitError && (
+                  <div style={{ marginTop: '0.75rem', padding: '0.65rem 0.9rem', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: '0.85rem', fontWeight: 500 }}>
+                    {submitError}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Navigation */}
             <div className="apply-nav">
               {step > 0 && (
-                <button className="apply-nav-back" onClick={back}>← Back</button>
+                <button className="apply-nav-back" onClick={back} disabled={submitting}>← Back</button>
               )}
               <div style={{ flex: 1 }} />
               {step < STEPS.length - 1 ? (
@@ -328,8 +389,8 @@ export default function JobApply() {
                   Next: {STEPS[step + 1]} →
                 </button>
               ) : (
-                <button className="apply-nav-submit" style={{ '--jd-color': job.color }} onClick={handleSubmit}>
-                  Submit Application 🚀
+                <button className="apply-nav-submit" style={{ '--jd-color': job.color }} onClick={handleSubmit} disabled={submitting}>
+                  {submitting ? 'Submitting...' : 'Submit Application 🚀'}
                 </button>
               )}
             </div>

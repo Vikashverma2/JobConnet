@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import "./AuthPage.css";
 import authHero3d from "../../assets/auth-hero-3d.jpg";
-import { apiLogin, apiRegister, apiForgotPassword, apiResetPassword } from "../../api/api";
+import { useApp } from "../../context/AppContext";
+import { INDUSTRY_OPTIONS, COMPANY_SIZE_OPTIONS } from "../../constants/jobConstants";
+import "./AuthPage.css";
 
 /* ── Inline SVG icons ─────────────────────────────────────────── */
 const EyeIcon = () => (
@@ -187,29 +188,10 @@ const SelectField = ({ id, label, icon, value, onChange, options, placeholder, e
   </div>
 );
 
-const INDUSTRY_OPTIONS = [
-  "Technology",
-  "Finance & Banking",
-  "Healthcare",
-  "E-commerce & Retail",
-  "Education",
-  "Consulting",
-  "Manufacturing",
-  "Media & Design",
-  "Other",
-];
-
-const COMPANY_SIZE_OPTIONS = [
-  "1-10 employees",
-  "11-50 employees",
-  "51-200 employees",
-  "201-500 employees",
-  "500+ employees",
-];
-
 export default function AuthPage({ mode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { dispatch, authActions } = useApp();
   const returnTo = location.state?.returnTo || "/";
 
   const [isLogin, setIsLogin] = useState(mode !== "signup");
@@ -301,40 +283,44 @@ export default function AuthPage({ mode }) {
     setApiError("");
     setApiSuccess("");
 
-    try {
-      if (isForgot) {
-        if (forgotStep === "request") {
-          const res = await apiForgotPassword({ email: form.email, role });
-          setIssuedCode(res.resetCode || "");
+    if (isForgot) {
+      if (forgotStep === "request") {
+        const res = await authActions.forgotPassword({ email: form.email, role });
+        setSubmitting(false);
+        if (res.ok) {
+          setIssuedCode(res.data?.resetCode || "");
           setForgotStep("reset");
           setForm((f) => ({ ...f, resetCode: "", password: "", confirmPassword: "" }));
-          setSubmitting(false);
-          return;
         } else {
-          await apiResetPassword({
-            email: form.email,
-            role,
-            code: form.resetCode,
-            newPassword: form.password,
-          });
+          setApiError(res.error);
+        }
+        return;
+      } else {
+        const res = await authActions.resetPassword({
+          email: form.email,
+          role,
+          code: form.resetCode,
+          newPassword: form.password,
+        });
+        setSubmitting(false);
+        if (res.ok) {
           setIsForgot(false);
           setIsLogin(true);
           setForgotStep("request");
           setIssuedCode("");
           setForm((f) => ({ ...f, resetCode: "", password: "", confirmPassword: "" }));
           setApiSuccess("Password updated! Sign in with your new password.");
-          setSubmitting(false);
-          return;
+        } else {
+          setApiError(res.error);
         }
+        return;
       }
+    }
 
-      let response;
-      if (isLogin) {
-        response = await apiLogin({ email: form.email, password: form.password, role });
-      } else {
-        const name = role === "seeker" ? form.fullName : form.companyName;
-        response = await apiRegister({
-          name,
+    const res = isLogin
+      ? await authActions.login(dispatch, { email: form.email, password: form.password, role })
+      : await authActions.register(dispatch, {
+          name: role === "seeker" ? form.fullName : form.companyName,
           email: form.email,
           password: form.password,
           role,
@@ -348,35 +334,17 @@ export default function AuthPage({ mode }) {
               }
             : {}),
         });
-      }
 
-      localStorage.setItem(
-        "jc_user",
-        JSON.stringify({
-          id: response.id,
-          email: response.email,
-          role: response.role,
-          name: response.name,
-          phone: response.phone || "",
-          location: response.location || "",
-          industry: response.industry || "",
-          website: response.website || "",
-          companySize: response.companySize || "",
-          token: response.token,
-        })
-      );
+    setSubmitting(false);
 
-      window.dispatchEvent(new Event("jc_auth_change"));
-      setSubmitting(false);
-
-      if (response.role === "company") {
+    if (res.ok) {
+      if (res.user.role === "company") {
         navigate(returnTo !== "/" ? returnTo : "/company/dashboard", { replace: true });
       } else {
         navigate(returnTo === "/" ? "/applied-jobs" : returnTo, { replace: true });
       }
-    } catch (err) {
-      setApiError(err.message || "Something went wrong. Please try again.");
-      setSubmitting(false);
+    } else {
+      setApiError(res.error || "Something went wrong. Please try again.");
     }
   };
 

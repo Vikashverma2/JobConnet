@@ -10,12 +10,14 @@ import AppliedJobs from './pages/homepage/AppliedJobs';
 import CompanyDashboard from './pages/company/CompanyDashboard';
 import PostJob from './pages/homepage/PostJob';
 import RoleGuard from './components/RoleGuard';
+import { AppProvider } from './context/AppContext';
 
 import './App.css';
 
 function App() {
   return (
-    <Router>
+    <AppProvider>
+      <Router>
       <Routes>
         <Route path="/" element={<RoleGuard allowedRole="seeker"><Home /></RoleGuard>} />
         <Route path="/login" element={<AuthPage mode="login" />} />
@@ -28,6 +30,7 @@ function App() {
         <Route path="/company/dashboard" element={<RoleGuard allowedRole="company"><CompanyDashboard /></RoleGuard>} />
       </Routes>
     </Router>
+    </AppProvider>
   );
 }
 

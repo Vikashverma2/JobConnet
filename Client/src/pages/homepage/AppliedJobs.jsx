@@ -1,36 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiGetMyApplications } from '../../api/api';
+import { useApp } from '../../context/AppContext';
 import Navbar from '../../components/Navbar';
 import './AppliedJobs.css';
 
 function AppliedJobs() {
-  const [applications, setApplications] = useState([]);
+  const { state, dispatch, applicationActions } = useApp();
+  const applications = state.applications.items;
+  const user = state.auth.user;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const fetchApplications = async () => {
-      try {
-        const stored = localStorage.getItem("jc_user");
-        if (!stored) {
-          setError("You must be logged in to view your applied jobs.");
-          setLoading(false);
-          return;
-        }
-        
-        const user = JSON.parse(stored);
-        const data = await apiGetMyApplications(user.id);
-        setApplications(data);
-      } catch (err) {
-        setError(err.message || "Failed to load applied jobs.");
-      } finally {
+      if (!user) {
+        setError("You must be logged in to view your applied jobs.");
         setLoading(false);
+        return;
       }
+
+      const res = await applicationActions.fetchMyApplications(dispatch, user.id);
+      if (!res.ok) {
+        setError(res.error || "Failed to load applied jobs.");
+      }
+      setLoading(false);
     };
-    
+
     fetchApplications();
-  }, []);
+  }, [dispatch, user?.id]);
 
   const getStatusBadgeClass = (status) => {
     switch (status?.toLowerCase()) {

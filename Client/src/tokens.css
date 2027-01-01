@@ -23,21 +23,26 @@
   /* ── Gradient (used on buttons, logos, highlights) ────────── */
   --gradient-brand:       linear-gradient(135deg, #2d7ef7 0%, #6f42c1 100%);
   --gradient-brand-soft:  linear-gradient(135deg, #f0f6ff 0%, #e8f0fe 50%, #f5f0ff 100%);
+  --gradient-hero:        linear-gradient(135deg, #1550e6 0%, #2653eb 40%, #4b46e5 78%, #6355f2 100%);
+  --gradient-cta:         linear-gradient(90deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
 
   /* ── Neutral / Background ─────────────────────────────────── */
   --color-bg:             #f9f9f9;
   --color-bg-soft:        #f0f6ff;
   --color-surface:        #ffffff;
+  --color-surface-soft:   #f8fafc;
+  --color-surface-active: #eff4ff;
   --color-surface-raised: #ffffff;
   --color-border:         rgba(45, 126, 247, 0.12);
   --color-border-light:   #e2e8f0;
+  --color-border-active:  #dbeafe;
 
   /* ── Text ─────────────────────────────────────────────────── */
-  --color-text-heading:   #1a202c;   /* darkest — headings */
-  --color-text-body:      #2c3e50;   /* body copy          */
-  --color-text-muted:     #4a5568;   /* labels, nav        */
+  --color-text-heading:   #0f172a;   /* darkest — headings */
+  --color-text-body:      #334155;   /* body copy          */
+  --color-text-muted:     #64748b;   /* labels, nav        */
   --color-text-subtle:    #718096;   /* hints, placeholders */
-  --color-text-disabled:  #a0aec0;
+  --color-text-disabled:  #94a3b8;
 
   /* ── Semantic ─────────────────────────────────────────────── */
   --color-success:        #22c55e;
